@@ -103,8 +103,8 @@ def test_parquet_is_zstd_compressed(s3: Any):
 def test_records_of_several_partitions_go_to_one_file(s3: Any):
     event = make_event(
         {
-            "my-topic-0": [kafka_record(kafka_value(make_message(message_id="a")), 5)],
-            "my-topic-1": [kafka_record(kafka_value(make_message(message_id="b")), 9)],
+            "my-topic-0": [kafka_record(kafka_value(make_message(message_id="a")), 5, topic="my-topic", partition=0)],
+            "my-topic-1": [kafka_record(kafka_value(make_message(message_id="b")), 9, topic="my-topic", partition=1)],
         }
     )
     run(s3, event)
@@ -142,8 +142,8 @@ def test_batch_id_is_deterministic_and_depends_on_offsets(s3: Any):
 def test_batch_id_depends_on_topic_and_partition(s3: Any):
     value = kafka_value(make_message())
     run(s3, make_event({"t-0": [kafka_record(value, 1)]}))
-    run(s3, make_event({"t-1": [kafka_record(value, 1)]}))
-    run(s3, make_event({"u-0": [kafka_record(value, 1)]}))
+    run(s3, make_event({"t-1": [kafka_record(value, 1, partition=1)]}))
+    run(s3, make_event({"u-0": [kafka_record(value, 1, topic="u")]}))
 
     assert len(keys(s3, "incoming/")) == 3
 
@@ -187,15 +187,15 @@ def test_same_message_id_from_other_device_is_not_a_duplicate(s3: Any):
 def test_duplicate_across_partitions_keeps_first_only(s3: Any):
     message = make_message(readings=[("m", 1.0, MEASURED_AT)])
     value = kafka_value(message)
-    run(s3, make_event({"t-0": [kafka_record(value, 0)], "t-1": [kafka_record(value, 0)]}))
+    run(s3, make_event({"t-0": [kafka_record(value, 0)], "t-1": [kafka_record(value, 0, partition=1)]}))
 
     assert len(only_table(s3, "incoming/")) == 1
 
 
 def test_batch_id_ignores_partition_order_in_the_event(s3: Any):
     value = kafka_value(make_message())
-    run(s3, make_event({"t-0": [kafka_record(value, 1)], "t-1": [kafka_record(value, 5)]}))
-    run(s3, make_event({"t-1": [kafka_record(value, 5)], "t-0": [kafka_record(value, 1)]}))
+    run(s3, make_event({"t-0": [kafka_record(value, 1)], "t-1": [kafka_record(value, 5, partition=1)]}))
+    run(s3, make_event({"t-1": [kafka_record(value, 5, partition=1)], "t-0": [kafka_record(value, 1)]}))
 
     assert len(keys(s3, "incoming/")) == 1
 
@@ -253,13 +253,28 @@ def measured_at_out_of_range() -> bytes:
 def test_broken_record_goes_to_dlq_and_others_are_written(s3: Any, bad_value: Any, reason: str):
     good = kafka_value(make_message(message_id="good"))
     bad = bad_value()
-    event = make_event({"my-topic-3": [kafka_record(good, 40), kafka_record(bad, 41)]})
+    event = make_event(
+        {
+            "my-topic-3": [
+                kafka_record(good, 40, topic="my-topic", partition=3),
+                kafka_record(bad, 41, topic="my-topic", partition=3),
+            ]
+        }
+    )
 
     run(s3, event)
 
     assert {r["message_id"] for r in only_table(s3, "incoming/").to_pylist()} == {"good"}
     dlq = only_table(s3, "dlq/")
     assert dlq.to_pylist() == [{"topic": "my-topic", "partition": 3, "offset": 41, "reason": reason, "payload": bad}]
+
+
+def test_topic_and_partition_come_from_each_record_not_from_the_event_key(s3: Any):
+    bad = kafka_record(corrupt_zlib(), 41, topic="my.topic-x", partition=3)
+
+    run(s3, make_event({"arbitrary-key": [bad]}))
+
+    assert [(r["topic"], r["partition"]) for r in only_table(s3, "dlq/").to_pylist()] == [("my.topic-x", 3)]
 
 
 def test_too_large_after_decompression_goes_to_dlq(s3: Any):

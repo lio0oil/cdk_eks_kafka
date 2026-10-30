@@ -53,8 +53,13 @@ def kafka_value(message: ReadingsMessage) -> bytes:
     return zlib.compress(message.SerializeToString())
 
 
-def kafka_record(value: bytes, offset: int) -> dict[str, Any]:
-    return {"value": base64.b64encode(value).decode("ascii"), "offset": offset}
+def kafka_record(value: bytes, offset: int, topic: str = "t", partition: int = 0) -> dict[str, Any]:
+    return {
+        "topic": topic,
+        "partition": partition,
+        "offset": offset,
+        "value": base64.b64encode(value).decode("ascii"),
+    }
 
 
 def make_event(records: dict[str, list[dict[str, Any]]]) -> dict[str, Any]:

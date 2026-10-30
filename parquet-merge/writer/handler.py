@@ -57,10 +57,10 @@ def handle(
     seen: set[tuple[str, str]] = set()
     offsets: dict[tuple[str, int], tuple[int, int]] = {}
 
-    for partition_key, records in event["records"].items():
-        topic, _, partition_text = partition_key.rpartition("-")
-        partition = int(partition_text)
+    for records in event["records"].values():
         for record in records:
+            topic = record["topic"]
+            partition = record["partition"]
             offset = record["offset"]
             low, high = offsets.get((topic, partition), (offset, offset))
             offsets[(topic, partition)] = (min(low, offset), max(high, offset))
