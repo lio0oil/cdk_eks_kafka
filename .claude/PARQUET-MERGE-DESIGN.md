@@ -120,7 +120,7 @@ message Reading {
 
 ### 5.1 入力と処理
 
-- 入力: self-managed Kafka の ESM イベント。`records` は `"<topic>-<partition>"` をキーにしたリストで、各要素の `value` は base64、`offset` を持つ。
+- 入力: self-managed Kafka の ESM イベント。`records` は topic と partition の組ごとにレコードのリストをまとめた辞書（キーは `"<topic>-<partition>"` の形だが、キーの形式には依存しない）。各レコードが `topic`、`partition`、`offset` と、base64 の `value` を持つので、これらはキーではなくレコードから読む。
 - 1 レコードごとの処理: base64 → zlib 解凍（上限付き）→ protobuf デコード → 行に展開。
 
 | ステップ | 失敗時 |
