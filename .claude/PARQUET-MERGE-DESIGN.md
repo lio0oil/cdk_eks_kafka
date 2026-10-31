@@ -136,7 +136,9 @@ message Reading {
 
 - **ファイル配置**: `incoming/t=<分>/<batch_id>.parquet`。
   - `<分>` は PUT 時刻を 1 分で切り下げた UTC の値（例: `t=20261030T1205`）。固定で、設定値にはしない。MERGE の間隔を変えても、この配置は変わらない。
-  - `<batch_id>` は、イベントに含まれる各 `(topic, partition)` の最初と最後の offset から決める（決定的）。同じバッチの Lambda 再試行は同じオブジェクトキーの上書きになる。
+  - `<batch_id>` は、イベントに含まれる各 `(topic, partition)` の最初と最後の offset から決める（決定的）。同じバッチの Lambda 再試行は、同じ分の中であれば同じオブジェクトキーの上書きになる。
+  - 再試行が分をまたぐと `<分>` が変わるため、別の `t=` に 2 つ目のファイルができる。`<分>` を Kafka の時刻などで決め直すと、閉じた分にファイルが書かれて merger が読み落とすため、この挙動は変えない。
+  - 2 つ目のファイルは merger が吸収する。同じ `(device_id, message_id)` は `(written_at, ファイルパス)` が最小のコピーだけを残し、すでに本テーブルにあるキーは MERGE で入らない。正しさには影響しない。
 - **Parquet**: pyarrow、zstd 圧縮。全行に同じ `written_at` を入れる。
 - **ReportBatchItemFailures は使わない**。DEDUP-OPTIONS 7 章は有効化を求めているが、これは Iceberg へ commit する案で「一部だけ commit 済み」になるのを避けるためのもの。この設計では出力が 1 オブジェクトの PUT で、成功か失敗かの 2 通りしかない。S3 への PUT が失敗したら例外でバッチ全体を失敗させて再試行し、途中までの状態は残らない。壊れたデータは DLQ に書いて成功扱いにする。
 - **DLQ**: `dlq/t=<分>/<batch_id>.parquet`。列は `topic`、`partition`、`offset`、`reason`、`payload`（元のバイト列）。DLQ の書き込みに失敗した場合も例外でバッチ全体を失敗させる。
@@ -244,7 +246,7 @@ WHEN NOT MATCHED THEN INSERT *
 - 契約: 出力した Parquet の列名と型が `contract/staging_schema.json` と一致する（merger 側のテストも、同じファイルで入力を作る）。
 - 正常: 1 メッセージ N 行が、全行同じ `written_at`、`device_code` で 1 ファイルに出る。`measured_at` は Reading ごとの値になり、Unix time から正しく timestamp に変換される。
 - バッチ内の重複: 同じ `(device_id, message_id)` が 2 回あっても 1 メッセージ分しか出ない。
-- 再試行: 同じイベントを 2 回処理しても、同じオブジェクトキーを上書きする（ファイルが増えない）。
+- 再試行: 同じイベントを同じ分の中で 2 回処理しても、同じオブジェクトキーを上書きする（ファイルが増えない）。分をまたいで処理した場合は `t=` の異なる 2 ファイルになる（merger が重複を除くので許容する挙動として固定する）。
 - 壊れたデータ: zlib 不正、protobuf 不正、解凍後サイズ超過、`device_id` / `message_id` / `device_code` のいずれかが空、または時間の範囲外（`reason=invalid_field`）がそれぞれ DLQ に出て、他のレコードは正常に出る。DLQ に出したレコードは、バッチ内重複排除の対象にならない（同じ `(device_id, message_id)` の正常なレコードが落ちない）。
 - S3 に書かれた結果（moto）: 書かれた Parquet を読み戻して、列、行数、`written_at` を検査する。同じイベントの再処理で、オブジェクトが 1 つのまま上書きされることも、オブジェクトの数で検査する。
 - S3 の PUT 失敗: 例外が伝播する。`mocker.patch` でクライアントの `put_object` を失敗させる。
