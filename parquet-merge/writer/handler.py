@@ -104,9 +104,12 @@ def handle(
 
 
 def _batch_id(offsets: dict[tuple[str, int], tuple[int, int]]) -> str:
+    # 再試行で同じオブジェクトキーになるよう、イベント内の並び順に依存させない（sorted）。
+    # Kafka の topic 名には ":" と ";" が使えないので、区切り文字として曖昧にならない
     canonical = ";".join(
         f"{topic}-{partition}:{low}-{high}" for (topic, partition), (low, high) in sorted(offsets.items())
     )
+    # 先頭 128 bit（16 進 32 文字）でも衝突は現実的に起きず、キーが短く済む
     return hashlib.sha256(canonical.encode()).hexdigest()[:32]
 
 
