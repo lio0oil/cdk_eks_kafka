@@ -168,6 +168,17 @@ def test_retry_of_same_event_overwrites_objects(s3: Any):
     assert len(only_table(s3, "incoming/")) == 2
 
 
+def test_retry_in_another_minute_writes_a_second_file(s3: Any):
+    event = make_event({"t-0": [kafka_record(kafka_value(make_message()), 0)]})
+    run(s3, event)
+    run(s3, event, now=NOW + timedelta(minutes=1))
+
+    first, second = keys(s3, "incoming/")
+    assert first.startswith("incoming/t=20261030T1205/")
+    assert second.startswith("incoming/t=20261030T1206/")
+    assert first.split("/")[-1] == second.split("/")[-1]
+
+
 def test_duplicate_message_inside_batch_keeps_first_only(s3: Any):
     first = make_message(readings=[("first", 1.0, MEASURED_AT)])
     second = make_message(readings=[("second", 2.0, MEASURED_AT), ("second", 3.0, MEASURED_AT)])
