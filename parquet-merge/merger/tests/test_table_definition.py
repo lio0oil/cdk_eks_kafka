@@ -10,7 +10,7 @@ from staging_schema import CONTRACT_PATH
 
 TABLE_DEFINITION_PATH = Path(__file__).resolve().parents[2] / "tables" / "sample_readings.json"
 
-# Spark's TimestampType is the UTC-adjusted Iceberg timestamptz; plain "timestamp" would be a different type.
+# Spark の TimestampType は、UTC に調整された Iceberg の timestamptz に当たる。"timestamp" は別の型になる。
 ICEBERG_TYPES = {"string": "string", "double": "double", "timestamp_us_utc": "timestamptz"}
 SPARK_TYPES: dict[str, DataType] = {"string": StringType(), "double": DoubleType(), "timestamptz": TimestampType()}
 ADDED_AFTER_STAGING = [("merge_run_id", "string"), ("merged_at", "timestamptz")]

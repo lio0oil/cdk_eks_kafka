@@ -20,7 +20,7 @@ def seconds(instant: datetime) -> int:
 
 
 def merged_at_by_message(spark: SparkSession, table: str) -> list[tuple[str, int]]:
-    # collect() returns naive local-zone datetimes, so the instants are compared as epoch seconds.
+    # collect() はタイムゾーンなしのローカル時刻の datetime を返すので、時刻はエポック秒にして比べる。
     rows = spark.table(table).select("message_id", F.unix_seconds("merged_at").alias("merged_at")).collect()
     return sorted((r["message_id"], r["merged_at"]) for r in rows)
 
@@ -146,9 +146,9 @@ def test_same_key_in_another_device_code_is_outside_the_matching_range(spark: Sp
 def test_matching_range_pairs_each_device_code_with_its_own_hours_not_every_combination(
     spark: SparkSession, table: str, tmp_path: Path
 ):
-    # Stored: (code-a, 14h). Incoming: (code-a, 11h) and (code-b, 14h). The range holds the pairs
-    # (code-a, 11h) and (code-b, 14h) only; a cross product would also hold (code-a, 14h) and wrongly
-    # match the stored row against the incoming (code-a, 11h) row.
+    # 保存済み: (code-a, 14 時)。入力: (code-a, 11 時) と (code-b, 14 時)。範囲に入るのは
+    # (code-a, 11 時) と (code-b, 14 時) の組だけ。すべての組み合わせ（直積）にすると (code-a, 14 時) も入り、
+    # 保存済みの行が、入力の (code-a, 11 時) の行に誤って一致してしまう。
     stored = write_staged(spark, tmp_path / "a", [reading(device_code="code-a", measured_at=utc(14, 30), value=1.0)])
     merge_files(spark, table, [stored], "run-1", MERGED_AT)
     incoming = write_staged(

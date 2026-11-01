@@ -12,8 +12,8 @@ from tests.staged import MERGED_AT
 EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 WRITTEN_AT = datetime(2026, 10, 30, 12, 0, 0, tzinfo=timezone.utc)
 
-# Includes the two writer limits and dates before the Gregorian cutover (1582), where Spark's legacy
-# Julian calendar handling differs from pyarrow's proleptic Gregorian one.
+# writer が受け付ける上限と下限の 2 つと、グレゴリオ暦への切り替え（1582 年）より前の日付を含む。
+# 切り替え前は、Spark の従来のユリウス暦の扱いが、pyarrow の先発グレゴリオ暦と食い違う。
 EXTREME_INSTANTS = [
     datetime(1, 1, 1, tzinfo=timezone.utc),
     datetime(1500, 6, 15, 12, 30, tzinfo=timezone.utc),
@@ -29,7 +29,7 @@ def micros(instant: datetime) -> int:
 
 
 def write_with_pyarrow(path: Path) -> str:
-    """Writes the staging file the way the writer does, so Spark does not know it is a Spark file."""
+    """writer と同じ方法で staging のファイルを書く。Spark が書いたファイルとは区別がつかない形にするため。"""
     count = len(EXTREME_INSTANTS)
     timestamp = pa.timestamp("us", tz="UTC")
     table = pa.table(

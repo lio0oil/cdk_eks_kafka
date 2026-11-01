@@ -8,6 +8,7 @@ CONTRACT_PATH = Path(__file__).resolve().parent.parent / "contract" / "staging_s
 SPARK_TYPES: dict[str, DataType] = {
     "string": StringType(),
     "double": DoubleType(),
+    # Spark の TimestampType は、UTC の時刻をマイクロ秒で持つ
     "timestamp_us_utc": TimestampType(),
 }
 

@@ -30,7 +30,7 @@ def reading(**overrides: Any) -> dict[str, Any]:
 
 
 def write_staged(spark: SparkSession, directory: Path, rows: list[dict[str, Any]]) -> str:
-    """Writes rows as a single Parquet file and returns its path."""
+    """行を 1 つの Parquet ファイルとして書き出し、そのパスを返す。"""
     schema = staging_schema()
     spark.createDataFrame([tuple(r[f.name] for f in schema.fields) for r in rows], schema).coalesce(1).write.parquet(
         str(directory)

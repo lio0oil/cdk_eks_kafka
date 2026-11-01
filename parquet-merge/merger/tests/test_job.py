@@ -29,7 +29,7 @@ def upload(s3: BaseClient, minute: str, name: str, parquet_path: str) -> str:
 def merging_into(
     spark: SparkSession, table: str, s3: BaseClient, workdir: Path, run_id: str = "run"
 ) -> Callable[[list[str]], None]:
-    """Spark reads the local filesystem, so the listed objects are fetched from S3 first."""
+    """Spark はローカルのファイルシステムを読むので、一覧にあるオブジェクトを先に S3 から取り出す。"""
 
     def merge(uris: list[str]) -> None:
         local = []
@@ -103,8 +103,8 @@ def test_a_file_put_into_the_cutoff_minute_after_a_run_is_merged_by_the_next_run
     merge = merging_into(spark, table, s3, tmp_path)
     upload(s3, "1204", "early", write_staged(spark, tmp_path / "a", [reading(message_id="m1")]))
     run(s3, BUCKET, at(12, 7, 30), 120, merge)
-    # The writer labels a file with the minute its invocation started, but the PUT can come later,
-    # so the cutoff minute may still gain files after this run.
+    # writer はファイルに関数を起動した分のラベルを付けるが、PUT はそれより後になりうる。
+    # そのため cutoff の分は、この実行の後でもファイルが増えることがある。
     upload(s3, "1205", "late", write_staged(spark, tmp_path / "b", [reading(message_id="m2")]))
 
     run(s3, BUCKET, at(12, 9, 30), 120, merge)

@@ -5,7 +5,11 @@ from datetime import datetime, timedelta, timezone
 from botocore.client import BaseClient
 from botocore.exceptions import ClientError
 
+# writer が分のラベルを付けてから実際に PUT するまでの遅れを見込む余裕。この秒数だけ新しい分は、まだ読まない
 DEFAULT_MARGIN_SECONDS = 120
+# 過去の実行がどの分まで進んだかの記録にすぎず、古い分を読み直さないために使う。重複を防ぐのは MERGE
+# なので、失っても遅くなるだけで、正しさは変わらない。ロックなしで読み書きするため、EMR Serverless の
+# アプリケーションが同時に 1 つのジョブしか走らせないこと（Terraform の max_concurrent_runs = 1）に頼っている。
 WATERMARK_KEY = "state/watermark.json"
 MINUTE_FORMAT = "%Y%m%dT%H%M"
 INCOMING_PREFIX = "incoming/"
@@ -46,14 +50,15 @@ def _minute_prefixes(s3: BaseClient, options: dict[str, str]) -> Iterator[str]:
 
 
 def list_incoming(s3: BaseClient, bucket: str, watermark: datetime | None, cutoff: datetime) -> list[str]:
-    """Lists the files of minutes after the watermark and before the cutoff, oldest minute first.
+    """watermark より後で cutoff より前の分のファイルを、古い分から順に返す。
 
-    The cutoff minute is excluded: the writer labels a file with the minute its invocation started, and the PUT
-    can come later, so only minutes before the cutoff are guaranteed to receive no more files.
+    cutoff の分は含めない。writer はファイルに、関数を起動した分のラベルを付けるが、PUT はそれより後に
+    なりうる。そのため、cutoff より前の分だけが、もうファイルが増えないと言える。
     """
+    # Delimiter を指定すると、分ごとのフォルダ（CommonPrefixes）だけが返る。ファイルの数に関係なく一覧が小さく済む
     options = {"Bucket": bucket, "Prefix": INCOMING_PREFIX, "Delimiter": "/"}
     if watermark is not None:
-        # The watermark minute itself is still returned (its keys sort after this), so it is filtered below.
+        # watermark の分そのものも返ってくる（その分のキーは、この開始位置より後に並ぶ）ので、下で除く
         options["StartAfter"] = _minute_prefix(watermark)
     minute_prefixes = []
     for prefix in _minute_prefixes(s3, options):
