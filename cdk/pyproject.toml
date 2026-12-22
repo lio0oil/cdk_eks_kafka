@@ -66,6 +66,7 @@ select = [
 ]
 ignore = [
     "PLR0913", # Too many arguments: CDK Construct は依存注入で引数が多くなりがちなため許容
+    "PLR0917", # Too many positional arguments: PLR0913 と同じ理由で許容
 ]
 
 [tool.ruff.lint.per-file-ignores]
