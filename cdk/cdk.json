@@ -99,6 +99,7 @@
     "@aws-cdk/aws-route53-patterns:useDistribution": true,
     "@aws-cdk/aws-cloudfront:defaultFunctionRuntimeV2_0": true,
     "@aws-cdk/aws-elasticloadbalancingv2:usePostQuantumTlsPolicy": true,
+    "@aws-cdk/core:defaultCrossStackReferences": "strong",
     "availability-zones:account=123456789012:region=ap-northeast-1": [
       "ap-northeast-1a",
       "ap-northeast-1c",
